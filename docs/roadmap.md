@@ -66,7 +66,8 @@ JWT_SECRET_KEY=<a long random string>
 - **`UserRepository.update()` (Task 10 and later):** any service that calls it must not call it when there are no changes (MongoDB rejects an empty `$set`). Test it. ContentService already follows this rule for `ContentRepository.update()` (done in Task 6).
 - **Task 9:** `UserCreate` must refuse a name of only spaces.
 - **Database tests:** `tests/test_database.py` uses `importlib.reload`; if a later database test behaves oddly, check this first.
-- **Task 7:** the Authorize button check moves here from Task 5. FastAPI only adds the OAuth2 security scheme once a route depends on `oauth2_scheme` (through `get_current_user`), which `/videos` is the first to do. Test that `app.openapi()` has an OAuth2 password flow with `tokenUrl` "login", and check by hand that Authorize in /docs works.
+- **Task 9:** if the manual Authorize check from Task 7 wasn't done (no real user existed yet), do it here: register in /docs, then Authorize with that user and call a /videos route.
+- **Task 11:** add the "logged-out token → 401" test on every content route (deferred from Task 7 and 8, since /logout didn't exist), plus the FakeTokenBlocklistRepository and its override in tests/conftest.py.
 - **pytest.ini Starlette filter (see CLAUDE.md Open decision 3):** pytest.ini ignores Starlette's httpx deprecation warning by its class, `starlette.exceptions.StarletteDeprecationWarning`. requirements.txt is unpinned, so a Starlette upgrade that renames or moves that class makes the whole suite fail at startup. When decision 3 is answered, pin fastapi/starlette or replace the filter (e.g. by moving the TestClient to the package Starlette recommends).
 - **Task 13:** scripts/create_admin.py needs MONGODB_URI: decide how it gets it (for example, a documented command that loads .env) and write it in CLAUDE.md Commands.
 - **Task 16:** run CI on the minimum Python version from CLAUDE.md.

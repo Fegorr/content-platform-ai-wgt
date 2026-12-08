@@ -26,6 +26,7 @@ with mock.patch.object(database, "get_client") as get_client:
     import src.services.content_service
     import src.utils.dependencies
     import src.routers.auth
+    import src.routers.videos
     import src.main
     assert not get_client.called, "get_client was called at import"
 """

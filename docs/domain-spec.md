@@ -97,13 +97,13 @@ Mongo adds `_id`. Repositories remove it before returning.
 ## Schemas (`src/schemas/`)
 - `<Type>Create`: only client fields (title + the type's fields), same constraints as the domain model. Extra fields are ignored.
 - `<Type>Update`: same fields as Create plus `status: ContentStatus | None`, all optional, same constraints.
-- `<Type>REsponse`: every domain field (incl. id, author_id, created_at, status, media_type) plus `preview: str`, `can_edit: bool`, `can_delete: bool`.
-- `ContentResponse`: ussed by `/admin/content`. The base fields (id,title, author_id, created_at, status, media_type, preview, can_edit, can_delete) plus any type-specific fields the item has.
+- `<Type>Response`: every domain field (incl. id, author_id, created_at, status, media_type) plus `preview: str`, `can_edit: bool`, `can_delete: bool`.
+- `ContentResponse`: used by `/admin/content`. The base fields (id, title, author_id, created_at, status, media_type, preview, can_edit, can_delete) plus any type-specific fields the item has.
 - `UserCreate`: name (min 1), email (EmailStr), password (min 8). No `role`. Used by `/register`.
 - `PasswordChange`: current_password (min 1), new_password (min 8).
 - `UserResponse`: id, name, email, role (never hashed_password).
 - `TokenResponse`: access_token, token_type.
-- `MessageResponse`: message.
+- `MessageResponse`: message. Lives in `src/schemas/common.py`, shared by all content routers.
 
 ## Content service (`src/services/content_service.py`)
 `ContentService(repository)`. `user` is always the logged-in user as a dict with at least `id` and `role`.
