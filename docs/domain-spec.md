@@ -55,7 +55,7 @@ Extra domain methods:
 - `DocumentFile.append_text(text: str) -> str`: if `text == ""` raise `ValueError("No changes have been made")`. Otherwise append to `body` and return the new body.
 
 ### Registry (`src/models/registry.py`)
-`CONTENT_TYPES = {"video": VideoFile, "image": ImageFile, "audio": AudioFile, "document": DocumentFile}`
+`CONTENT_TYPES: Mapping[MediaType, type[BaseContent]]`, a read-only mapping: `{MediaType.VIDEO: VideoFile, MediaType.IMAGE: ImageFile, MediaType.AUDIO: AudioFile, MediaType.DOCUMENT: DocumentFile}`. `MediaType` is a str Enum, so `CONTENT_TYPES["video"]` also works.
 Adding a content type = new model + schemas + router + one line here.
 
 ## User model (`src/models/user.py`)
@@ -97,18 +97,18 @@ Mongo adds `_id`. Repositories remove it before returning.
 ## Schemas (`src/schemas/`)
 - `<Type>Create`: only client fields (title + the type's fields), same constraints as the domain model. Extra fields are ignored.
 - `<Type>Update`: same fields as Create plus `status: ContentStatus | None`, all optional, same constraints.
-- `<Type>REsponse`: every domain field (incl. id, author_id, created_at, status, media_type) plus `preview: str`, `can_edit: bool`, `can_delete: bool`.
-- `ContentResponse`: ussed by `/admin/content`. The base fields (id,title, author_id, created_at, status, media_type, preview, can_edit, can_delete) plus any type-specific fields the item has.
+- `<Type>Response`: every domain field (incl. id, author_id, created_at, status, media_type) plus `preview: str`, `can_edit: bool`, `can_delete: bool`.
+- `ContentResponse`: used by `/admin/content`. The base fields (id, title, author_id, created_at, status, media_type, preview, can_edit, can_delete) plus any type-specific fields the item has.
 - `UserCreate`: name (min 1), email (EmailStr), password (min 8). No `role`. Used by `/register`.
 - `PasswordChange`: current_password (min 1), new_password (min 8).
 - `UserResponse`: id, name, email, role (never hashed_password).
 - `TokenResponse`: access_token, token_type.
-- `MessageResponse`: message.
+- `MessageResponse`: message. Lives in `src/schemas/common.py`, shared by all content routers.
 
 ## Content service (`src/services/content_service.py`)
 `ContentService(repository)`. `user` is always the logged-in user as a dict with at least `id` and `role`.
 
-Every method that returns content returns it with a `preview` key added: turn the stored dict back into its model with `CONTENT-TYPES[media_type]` and call `get_preview()`. `preview` is never passed to the repository.
+Every method that returns content returns it with a `preview` key added: turn the stored dict back into its model with `CONTENT_TYPES[media_type]` and call `get_preview()`. `preview` is never passed to the repository.
 
 The same methods also add, for the user asking:
 - `can_edit`: `author_id == user["id"]`
@@ -125,15 +125,15 @@ These are never passed to the repository either. `create_content` and `list_all_
 - `update_content(media_type: str, content_id: str, changes: dict, user: dict) -> ChangeResult`, checked in this order:
   1. not visible → `NOT_FOUND`
   2. visible but `author_id != user["id"]` → `FORBIDDEN` (admins included: admins never edit others' content)
-  3. drop keys whose value is None; nothing left → `NO_CHANGES`
-  4. merge existing + changes, re-validate with the class from `CONTENT_TYPES`
+  3. keep only client-editable fields (title, url, file_name, the type's own fields and `status`) whose value is not None; `id`, `author_id`, `created_at`, `media_type` and unknown keys are ignored. Nothing left → `NO_CHANGES` (`update()` is not called)
+  4. merge existing + the kept fields from step 3 (never the dropped ones), re-validate with the class from `CONTENT_TYPES`; a `ValidationError` is raised, not caught, and nothing is saved
   5. `status` published → `publish()`, draft → `unpublish()`
-  6. save the changed fields → `UPDATED`
+  6. save only the kept fields, with their validated JSON values → `UPDATED` (`update()` returns 0 → `NOT_FOUND`)
 - `delete_content(media_type: str, content_id: str, user: dict) -> ChangeResult`:
   1. not visible → `NOT_FOUND`
   2. not the author AND not an admin → `FORBIDDEN`
-  3. delete → `DELETED`
-- `ChangeResult` is a str Enum: `NOT_FOUND`, `FORBIDDEN`, `NO_CHANGES`, `UPDATED`, `DELETED`.
+  3. delete → `DELETED` (`delete()` returns 0 → `NOT_FOUND`)
+- `ChangeResult` is a str Enum: `NOT_FOUND = "not_found"`, `FORBIDDEN = "forbidden"`, `NO_CHANGES = "no_changes"`, `UPDATED = "updated"`, `DELETED = "deleted"`.
 
 ### Who can do what (summary)
 | Item is… | GET one | in GET list | PATCH | DELETE |
