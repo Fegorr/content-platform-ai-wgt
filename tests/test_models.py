@@ -536,7 +536,7 @@ def test_dump_video_has_no_computed_fields(video_data):
 
 
 def test_get_registry_content_types():
-    """CONTENT_TYPES maps each media_type string to its class."""
+    """CONTENT_TYPES maps each media_type (a MediaType member, equal to its string) to its class."""
     assert CONTENT_TYPES == {
         "video": VideoFile,
         "image": ImageFile,
