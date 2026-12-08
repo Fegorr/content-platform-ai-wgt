@@ -12,8 +12,8 @@ Each task = one branch, one PR, one run of the agent pipeline. Write the full br
 | 3 | UserRepository | src/db/user_repository.py, tests | get_by_id, get_by_email, create |
 | 4 | Extend config.py with the JWT secret, hashing, JWT | src/config.py, src/auth/hashing.py, jwt.py, tests | secret read at call time; expired/invalid token → None |
 | 5 | Auth service, /login, get_current_user | src/services/auth_service.py, src/schemas/auth.py (TokenResponse), src/routers/auth.py, src/auth/dependencies.py, src/utils/dependencies.py, src/main.py (auth router only), conftest fakes, tests | /docs shows POST /login as a form, and Try it out with any email and password returns 401 "Invalid email or password", which proves the real database connection (`uvicorn src.main:app --env-file .env --reload`); 401s carry WWW-Authenticate |
-| 6 | ContentService (incl. ownership, draft privacy, admin delete, `preview`, `can_edit`, `can_delete` on returned items) | src/services/content_service.py, tests (Mock repo) | all service rules in domain-spec, incl. the "Who can do what" table |
-| 7 | Video schemas + router | src/schemas/video.py, src/routers/videos.py, include the video router in src/main.py, tests/test_videos.py | full required-test table passes |
+| 6 | ContentService (incl. ownership, draft privacy, admin delete, `preview`, `can_edit`, `can_delete` on returned items) | src/services/content_service.py (incl. `list_all_content`), `get_content_repository` + `get_content_service` in src/utils/dependencies.py, tests (Mock repo) | all service rules in domain-spec, incl. the "Who can do what" table; content wiring tested |
+| 7 | Video schemas + router | src/schemas/video.py, src/routers/videos.py (uses `get_content_service` from Task 6), include the video router in src/main.py, FakeContentRepository in tests/conftest.py, tests/test_videos.py | full required-test table passes |
 | 8 | Image, audio, document routers | schemas + routers + tests | same table for each type |
  
 Task 0 `requirements.txt` will need at least:
@@ -39,7 +39,7 @@ JWT_SECRET_KEY=<a long random string>
 | 9 | Sign-up: `POST /register` + `AuthService.register_user` | real users can create accounts; duplicate emails are refused (409); manual check: register in /docs, then Try it out on POST /login with that user returns a token (the real-user login check moved here from Task 5) |
 | 10 | `GET /users/me` + `PATCH /users/me/password` | see who is logged in; change password (wrong current → 400, same as old → 400) |
 | 11 | Logout: `jti` in tokens, `TokenBlocklistRepository`, `POST /logout`, `get_current_user` checks it | a logged-out token stops working straight away |
-| 12 | Admin: `require_admin`, `ContentService.list_all_content`, `GET /admin/content` | the admin from the use-case diagram can see all content (admin delete is already in the service from task 6) |
+| 12 | Admin: `require_admin` and `GET /admin/content` | the admin from the use-case diagram can see all content (`ContentService.list_all_content` and admin delete are already in the service from task 6) |
 | 13 | Admin seed script: `scripts/create_admin.py` | the only way to create an admin |
 | 14 | `GET /users/me/content` (all my items, any type, drafts included) | shows the user → many content relationship over HTTP |
 | 15 | MongoDB indexes: unique `id` in content, unique `email` in users, TTL index on `revoked_tokens.expires_at` | stops duplicates; the database deletes expired blocked tokens by itself |
@@ -63,11 +63,9 @@ JWT_SECRET_KEY=<a long random string>
 - No secret in the repo; the app starts without a DB connection at import.
 
 ## Notes for later tasks
-- **Task 6:** ContentService must not call `update()` when there are no changes, and must only pass client-editable fields plus `status` (never `id`, `author_id`, `created_at` or `media_type`). Test both. The "no `update()` without changes" rule also applies to any service that calls `UserRepository.update()` (MongoDB rejects an empty `$set`).
+- **`UserRepository.update()` (Task 10 and later):** any service that calls it must not call it when there are no changes (MongoDB rejects an empty `$set`). Test it. ContentService already follows this rule for `ContentRepository.update()` (done in Task 6).
 - **Task 9:** `UserCreate` must refuse a name of only spaces.
 - **Database tests:** `tests/test_database.py` uses `importlib.reload`; if a later database test behaves oddly, check this first.
-- **Task 6:** annotate CONTENT_TYPES as Mapping[MediaType, type[BaseContent]].
-- **Task 6:** the docstring of `test_get_registry_content_types` in tests/test_models.py still says "maps each media_type string to its class"; the keys are now `MediaType` members. Update it when the registry is touched.
 - **Task 7:** the Authorize button check moves here from Task 5. FastAPI only adds the OAuth2 security scheme once a route depends on `oauth2_scheme` (through `get_current_user`), which `/videos` is the first to do. Test that `app.openapi()` has an OAuth2 password flow with `tokenUrl` "login", and check by hand that Authorize in /docs works.
 - **pytest.ini Starlette filter (see CLAUDE.md Open decision 3):** pytest.ini ignores Starlette's httpx deprecation warning by its class, `starlette.exceptions.StarletteDeprecationWarning`. requirements.txt is unpinned, so a Starlette upgrade that renames or moves that class makes the whole suite fail at startup. When decision 3 is answered, pin fastapi/starlette or replace the filter (e.g. by moving the TestClient to the package Starlette recommends).
 - **Task 13:** scripts/create_admin.py needs MONGODB_URI: decide how it gets it (for example, a documented command that loads .env) and write it in CLAUDE.md Commands.
